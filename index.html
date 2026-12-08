@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generador de QR con estilo</title>
+<script src="https://cdn.jsdelivr.net/npm/qr-code-styling@1.6.0/lib/qr-code-styling.js"></script>
+<style>
+  :root { --bg:#f5f6fa; --card:#fff; --ink:#1d2433; --muted:#6b7280; --accent:#4f46e5; --line:#e5e7eb; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg:#0f1117; --card:#171a23; --ink:#e8eaf0; --muted:#9aa3b2; --accent:#818cf8; --line:#2a2f3d; }
+  }
+  :root[data-theme="dark"] { --bg:#0f1117; --card:#171a23; --ink:#e8eaf0; --muted:#9aa3b2; --accent:#818cf8; --line:#2a2f3d; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 960px; margin: 0 auto; padding: 24px 16px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+  label { display:block; font-size: .85rem; color: var(--muted); margin: 14px 0 6px; }
+  label:first-child { margin-top: 0; }
+  input[type="text"], input[type="url"], select { width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--bg); color:var(--ink); font: inherit; }
+  .row { display:flex; gap: 12px; }
+  .row > div { flex:1; }
+  input[type="color"] { width:100%; height:42px; border:1px solid var(--line); border-radius:10px; background:var(--bg); padding:4px; cursor:pointer; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; }
+  .chip { border:1px solid var(--line); background:var(--bg); color:var(--ink); padding:7px 12px; border-radius:999px; cursor:pointer; font: inherit; font-size:.9rem; }
+  .chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .preview { display:flex; align-items:center; justify-content:center; min-height: 320px; background: var(--bg); border-radius: 12px; border:1px dashed var(--line); }
+  .preview canvas, .preview svg { max-width: 100%; height: auto; }
+  .actions { display:flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+  button.primary, button.ghost { font: inherit; padding: 11px 16px; border-radius: 10px; cursor:pointer; }
+  button.primary { background: var(--accent); color:#fff; border:0; flex:1; }
+  button.ghost { background: transparent; color: var(--ink); border:1px solid var(--line); }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  .hint { font-size:.8rem; color: var(--muted); margin-top: 8px; }
+  .error { color:#dc2626; font-size:.9rem; margin-top:8px; min-height:1.2em; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Generador de QR con estilo</h1>
+  <p class="sub">Escribe un enlace o texto, personaliza el diseño y descarga el código en PNG o SVG.</p>
+
+  <div class="grid">
+    <section class="card" aria-label="Opciones">
+      <label for="data">Enlace o texto</label>
+      <input id="data" type="url" placeholder="https://tusitio.com" value="https://github.com/cxmilooooo" autocomplete="off">
+      <div class="error" id="err" role="alert"></div>
+
+      <label>Forma de los módulos</label>
+      <div class="chips" id="dotChips"></div>
+
+      <label>Forma de las esquinas</label>
+      <div class="chips" id="cornerChips"></div>
+
+      <div class="row">
+        <div>
+          <label for="fg">Color del código</label>
+          <input id="fg" type="color" value="#1d2433">
+        </div>
+        <div>
+          <label for="bg">Fondo</label>
+          <input id="bg" type="color" value="#ffffff">
+        </div>
+      </div>
+
+      <label for="logo">Logo en el centro (opcional)</label>
+      <input id="logo" type="file" accept="image/png,image/jpeg,image/svg+xml">
+      <div class="hint">El logo se procesa solo en tu navegador. Usa un logo sencillo para que el código siga leyéndose.</div>
+
+      <label for="size">Tamaño de descarga (px)</label>
+      <select id="size">
+        <option value="512">512 · web</option>
+        <option value="1024" selected>1024 · impresión básica</option>
+        <option value="2048">2048 · cartel</option>
+      </select>
+    </section>
+
+    <section class="card" aria-label="Vista previa">
+      <div class="preview" id="preview"></div>
+      <div class="actions">
+        <button class="ghost" id="dlSvg">Descargar SVG</button>
+        <button class="primary" id="dlPng">Descargar PNG</button>
+      </div>
+    </section>
+  </div>
+</main>
+
+<script>
+(() => {
+  const DOT_STYLES = [
+    { id: "square", label: "Cuadrado" },
+    { id: "rounded", label: "Redondeado" },
+    { id: "dots", label: "Puntos" },
+    { id: "classy", label: "Elegante" },
+    { id: "extra-rounded", label: "Muy redondeado" },
+  ];
+  const CORNER_STYLES = [
+    { id: "square", label: "Cuadradas" },
+    { id: "extra-rounded", label: "Redondeadas" },
+    { id: "dot", label: "Puntos" },
+  ];
+
+  const state = { dot: "rounded", corner: "extra-rounded", logo: null };
+
+  const $ = (id) => document.getElementById(id);
+  const input = $("data"), fg = $("fg"), bg = $("bg"), size = $("size");
+  const preview = $("preview"), err = $("err");
+
+  function buildChips(container, items, key) {
+    container.innerHTML = "";
+    items.forEach((item) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "chip";
+      b.textContent = item.label;
+      b.setAttribute("aria-pressed", String(state[key] === item.id));
+      b.addEventListener("click", () => {
+        state[key] = item.id;
+        buildChips(container, items, key);
+        render();
+      });
+      container.appendChild(b);
+    });
+  }
+
+  buildChips($("dotChips"), DOT_STYLES, "dot");
+  buildChips($("cornerChips"), CORNER_STYLES, "corner");
+
+  if (typeof QRCodeStyling === "undefined") {
+    err.textContent = "No se pudo cargar la librería del QR. Revisa tu conexión a internet.";
+    document.querySelectorAll("button").forEach((b) => (b.disabled = true));
+    return;
+  }
+
+  function options(value) {
+    return {
+      width: 280,
+      height: 280,
+      type: "canvas",
+      data: value,
+      margin: 8,
+      qrOptions: { errorCorrectionLevel: state.logo ? "H" : "M" },
+      dotsOptions: { type: state.dot, color: fg.value },
+      cornersSquareOptions: { type: state.corner, color: fg.value },
+      cornersDotOptions: { type: state.corner === "dot" ? "dot" : "square", color: fg.value },
+      backgroundOptions: { color: bg.value },
+      image: state.logo || undefined,
+      imageOptions: { crossOrigin: "anonymous", margin: 6, imageSize: 0.3, hideBackgroundDots: true },
+    };
+  }
+
+  let qr = null;
+  function render() {
+    const value = input.value.trim();
+    if (!value) {
+      err.textContent = "Escribe un enlace o texto para generar el código.";
+      preview.innerHTML = "";
+      qr = null;
+      return;
+    }
+    err.textContent = "";
+    const opts = options(value);
+    if (!qr) {
+      qr = new QRCodeStyling(opts);
+      preview.innerHTML = "";
+      qr.append(preview);
+    } else {
+      qr.update(opts);
+    }
+  }
+
+  function download(ext) {
+    const value = input.value.trim();
+    if (!value) return;
+    const big = new QRCodeStyling({ ...options(value), width: Number(size.value), height: Number(size.value) });
+    big.download({ name: "codigo-qr", extension: ext });
+  }
+
+  input.addEventListener("input", render);
+  fg.addEventListener("input", render);
+  bg.addEventListener("input", render);
+  size.addEventListener("change", () => {});
+  $("dlPng").addEventListener("click", () => download("png"));
+  $("dlSvg").addEventListener("click", () => download("svg"));
+
+  $("logo").addEventListener("change", (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) { state.logo = null; render(); return; }
+    const reader = new FileReader();
+    reader.onload = () => { state.logo = reader.result; render(); };
+    reader.readAsDataURL(file);
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
